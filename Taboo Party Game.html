@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taboo Party Game</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: loud party game, quick to read across a living room
+   IDEA: a stack of hand-held word cards flicked left or right
+   PICTURE: the big cream card itself, with the clock above it
+   COLOUR and TYPE: muted cocoa table, cream card, ink, soft mustard accent; Fredoka + Nunito
+   LAYOUT: one column; setup -> play -> recap, each one screen */
+:root{color-scheme:light dark;--bg:light-dark(#5a3d3a,#2a2120);--bg2:light-dark(#4b3230,#221a19);--card:#f7efe3;--ink:#2a201d;--on:#f7efe3;--sun:#e2bf74;--ok:#5f8f72;--skip:#857a73;--soft:rgba(255,255,255,.1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--on);font:16px/1.5 Nunito,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:760px;margin:0 auto;padding:max(16px,3vw) max(16px,4vw) 32px;min-height:100%;display:flex;flex-direction:column;gap:20px}
+h1{font:700 clamp(28px,5vw,40px)/1.05 Fredoka,Nunito,sans-serif;margin:0;text-wrap:balance}
+h2{font:700 18px/1.3 Nunito,sans-serif;margin:0 0 10px}
+.sub{opacity:.85;margin:4px 0 0}
+.panel{background:var(--bg2);border-radius:20px;padding:18px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:500 16px Nunito,sans-serif;min-height:44px;padding:8px 16px;border-radius:999px;border:2px solid rgba(255,255,255,.45);background:transparent;color:var(--on);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--card);color:var(--ink);border-color:var(--card)}
+.chip small{opacity:.65;margin-left:4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input[type=number]{font:600 18px Fredoka,sans-serif;width:90px;min-height:44px;border-radius:12px;border:2px solid rgba(255,255,255,.45);background:transparent;color:var(--on);padding:6px 10px;text-align:center}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.go{font:700 22px Fredoka,Nunito,sans-serif;min-height:64px;border:0;border-radius:18px;background:var(--sun);color:var(--ink);cursor:pointer;box-shadow:0 6px 0 rgba(0,0,0,.22)}
+.go:active{transform:translateY(3px);box-shadow:0 3px 0 rgba(0,0,0,.22)}
+.go:disabled{opacity:.5}
+.ghost{font:500 15px Nunito,sans-serif;min-height:44px;padding:6px 14px;border-radius:12px;border:0;background:var(--soft);color:var(--on);cursor:pointer}
+.meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:15px;opacity:.9}
+.score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.score div{background:var(--soft);border-radius:14px;padding:8px;text-align:center}
+.score b{display:block;font:700 30px/1.1 Fredoka,sans-serif}
+/* play */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.clock{font:700 clamp(56px,14vw,96px)/1 Fredoka,sans-serif;font-variant-numeric:tabular-nums}
+.clock.low{color:var(--sun);animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.06)}}
+.tally{display:flex;gap:10px;font:600 20px Fredoka,Nunito,sans-serif}
+.tally i{font-style:normal}.tally span{background:var(--soft);border-radius:12px;padding:6px 12px;white-space:nowrap}
+.stage{position:relative;flex:1;min-height:min(62vh,520px);display:grid;place-items:center}
+.card{position:relative;width:100%;max-width:680px;min-height:min(60vh,500px);background:var(--card);color:var(--ink);border-radius:28px;box-shadow:0 18px 0 rgba(0,0,0,.18),0 30px 60px rgba(0,0,0,.25);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:28px;text-align:center;touch-action:none;user-select:none;cursor:grab;transition:transform .22s ease,opacity .22s}
+.card.drag{transition:none}
+.card .cat{font:600 17px Nunito,sans-serif;color:#8a6f5f}
+.card .word{font:700 clamp(56px,12vw,112px)/1.02 Fredoka,sans-serif;text-wrap:balance;overflow-wrap:anywhere}
+.card .en{font:600 20px Fredoka,sans-serif;color:#8a6f5f;margin-top:-10px}.card .en:empty{display:none}
+.card .ban{display:flex;flex-direction:column;gap:6px;width:100%;max-width:340px;border-top:2px dashed #e2cdb6;padding-top:16px}
+.card .ban em{font:600 16px Nunito,sans-serif;font-style:normal;color:#8a6f5f}
+.card .ban s{font:600 clamp(28px,6vw,42px)/1.2 Fredoka,sans-serif;color:#a5473d;text-decoration:none}
+.card .tag{position:absolute;top:22px;font:700 24px Nunito,sans-serif;padding:4px 14px;border:4px solid;border-radius:12px;opacity:0}
+.card .tag.ok{left:22px;color:var(--ok);transform:rotate(-12deg)}
+.card .tag.no{right:22px;color:var(--skip);transform:rotate(12deg)}
+.hint{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hint button{font:700 20px Nunito,sans-serif;min-height:60px;border:0;border-radius:16px;color:#fff;cursor:pointer}
+.hint .s{background:var(--skip)}.hint .o{background:var(--ok)}
+.tools{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+.paused{position:absolute;inset:0;display:none;place-items:center;background:rgba(30,20,18,.75);border-radius:28px;font:700 32px Nunito,sans-serif;z-index:3}
+.paused.on{display:grid}
+/* recap */
+.big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.big div{border-radius:20px;padding:16px;text-align:center}
+.big .o{background:var(--ok)}.big .s{background:var(--skip)}
+.big b{display:block;font:700 56px/1 Fredoka,sans-serif}
+.lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.lists ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.lists li{background:var(--card);color:var(--ink);border-radius:12px;padding:8px 12px;font:600 18px Fredoka,sans-serif}
+.lists li small{display:block;font:400 13px Nunito,sans-serif;color:#8a6f5f}
+.empty{opacity:.7;font-size:15px}
+.note{font-size:14px;opacity:.85;margin:0}
+[hidden]{display:none!important}
+.practice{display:flex;flex-direction:column;gap:12px}.practice h2{margin:0}
+.pcard{background:var(--card);color:var(--ink);border-radius:20px;padding:20px;text-align:center;min-height:210px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;touch-action:none;user-select:none;cursor:grab;transition:transform .2s ease,opacity .2s}
+.pcard.drag{transition:none}
+.pcard .pc{font:600 14px Nunito,"Noto Sans TC",sans-serif;color:#8a6f5f}
+.pcard .pw{font:700 clamp(40px,8vw,64px)/1.05 Fredoka,"Noto Sans TC",sans-serif}
+.pcard .pe{font:600 16px Fredoka,sans-serif;color:#8a6f5f}.pcard .pe:empty{display:none}
+.pcard .pb{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;border-top:2px dashed #e2cdb6;padding-top:10px;margin-top:4px}
+.pcard .pb s{font:600 22px Fredoka,"Noto Sans TC",sans-serif;color:#a5473d;text-decoration:none}
+.pcard .pdone{font:700 22px Nunito,"Noto Sans TC",sans-serif}
+.toast{position:absolute;top:10px;left:50%;transform:translate(-50%,-8px);z-index:4;max-width:90%;background:var(--ink);color:var(--card);font:600 15px Nunito,"Noto Sans TC",sans-serif;padding:10px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:middle;font-style:normal}
+.langbar{display:flex;justify-content:flex-end;gap:8px;margin-bottom:-8px}
+#edit{display:flex;flex-direction:column;gap:14px}
+select,.txt,.erow input{font:600 17px Nunito,sans-serif;min-height:44px;border-radius:12px;border:2px solid rgba(255,255,255,.3);background:rgba(0,0,0,.18);color:var(--on);padding:6px 12px}
+select{min-width:200px}.txt{flex:1;min-width:180px}
+.elist{display:flex;flex-direction:column;gap:10px}
+.erow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end;background:var(--bg2);border-radius:16px;padding:12px}
+.erow label{display:flex;flex-direction:column;gap:4px;font-size:13px;opacity:.95}
+.erow input{width:100%}
+.erow .del{grid-column:1/-1;justify-self:end;background:rgba(165,71,61,.55)}
+.savebar{position:sticky;bottom:0;background:var(--bg);padding:12px 0;display:flex;flex-direction:column;gap:6px}
+@media(max-width:600px){.erow{grid-template-columns:1fr}}
+@media(max-width:600px){.lists{grid-template-columns:1fr}.card{min-height:min(56vh,440px)}}
+/* larger, edge-to-edge layout for tablets */
+body{font-size:20px}
+.wrap{max-width:1280px;padding:max(12px,2vw) max(12px,2.5vw) 28px;gap:22px}
+h1{font-size:clamp(38px,6vw,64px)}
+h2{font-size:26px;margin-bottom:14px}
+.sub{font-size:21px}
+.panel{padding:22px;border-radius:24px}
+.chips{gap:12px}
+.chip{font-size:22px;min-height:58px;padding:10px 24px}
+.row{gap:12px}
+input[type=number]{font-size:24px;width:120px;min-height:58px}
+.go{font-size:32px;min-height:84px;border-radius:22px}
+.ghost{font-size:19px;min-height:54px;padding:8px 18px;border-radius:14px}
+.meta{font-size:19px}
+.score div{padding:12px;font-size:21px}
+.score b{font-size:48px}
+.clock{font-size:clamp(84px,14vw,150px)}
+.tally{font-size:30px;gap:14px}.tally span{padding:8px 16px}
+.stage{min-height:min(66vh,760px)}
+.card{max-width:none;min-height:min(64vh,740px);gap:22px;padding:36px 32px}
+.card .cat{font-size:24px}
+.card .word{font-size:clamp(76px,15vw,170px)}
+.card .en{font-size:30px}
+.card .ban{max-width:760px;gap:10px;padding-top:22px}
+.card .ban em{font-size:22px}
+.card .ban #cBan{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px}
+.card .ban s{font-size:clamp(38px,6.5vw,64px)}
+.card .tag{font-size:32px}
+.hint{gap:16px}
+.hint button{font-size:30px;min-height:84px;border-radius:20px}
+.paused{font-size:48px}
+.big b{font-size:84px}
+.big div{font-size:24px}
+.lists li{font-size:26px;padding:12px 16px}
+.lists li small{font-size:17px}
+.empty{font-size:19px}
+.note{font-size:18px}
+.toast{font-size:20px;padding:12px 20px}
+.dot{width:16px;height:16px}
+.pcard{min-height:280px;padding:28px}
+.pcard .pc{font-size:19px}
+.pcard .pw{font-size:clamp(56px,10vw,96px)}
+.pcard .pe{font-size:22px}
+.pcard .pb s{font-size:32px}
+.pcard .pb{gap:8px 22px}
+.pcard .pdone{font-size:28px}
+select,.txt,.erow input{font-size:20px;min-height:54px}
+.erow label{font-size:16px}
+@media(max-width:600px){body{font-size:17px}.card .ban #cBan{grid-template-columns:1fr}.go{font-size:26px}.hint button{font-size:24px}.chip{font-size:19px}}
+@media(max-height:900px) and (min-width:700px){
+  .clock{font-size:clamp(64px,12vh,120px)}
+  .stage{min-height:0}
+  .card{min-height:0;padding:20px 28px;gap:12px}
+  .card .word{font-size:clamp(64px,15vh,150px)}
+  .card .ban{padding-top:12px;gap:4px}
+  .card .ban s{font-size:clamp(32px,6.5vh,58px)}
+  .hint button{min-height:70px}
+  #play{gap:14px}
+}
+body.playing .langbar{display:none}
+@media(max-width:600px){.clock{font-size:64px}.tally{font-size:18px;gap:8px}.tally span{padding:6px 10px}.card .word{font-size:clamp(44px,13vw,76px)}.card .ban s{font-size:30px}}
+#play:not([hidden]){display:flex;flex-direction:column;flex:1;gap:22px}
+#play .stage{flex:1;display:flex;align-items:stretch}
+#play .card{flex:1;box-shadow:0 10px 0 rgba(0,0,0,.18),0 24px 50px rgba(0,0,0,.25)}
+
+@media(prefers-reduced-motion:reduce){.card{transition:none}.clock.low{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="langbar"><button class="ghost" id="fsBtn" data-i18n="fs">Full screen</button><button class="ghost" id="langBtn" data-i18n="lang">中文</button></div>
+
+<section id="setup">
+  <div>
+    <h1 data-i18n="title">Taboo</h1>
+    <p class="sub" data-i18n="rules">Describe the word on the card without saying the taboo words, or the word itself.</p>
+  </div>
+  <div class="panel practice" style="margin-top:20px">
+    <h2 data-i18n="tryTitle">Try it first: 3 practice cards</h2>
+    <p class="note" data-i18n="tryNote">Not timed or scored. Swipe the card right for correct, left to skip.</p>
+    <div class="pcard" id="pCard"></div>
+    <div class="hint" id="pBtns"><button class="s" id="pSkip" data-i18n="skipBtn">← Skip</button><button class="o" id="pOk" data-i18n="okBtn">Correct →</button></div>
+    <button class="ghost" id="pAgain" hidden data-i18n="tryAgain">Practice again</button>
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <h2 data-i18n="time">Time per round</h2>
+    <div class="row" id="times"></div>
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <h2 data-i18n="team">Which team is playing?</h2>
+    <div class="chips" id="teams"></div>
+    <div class="score" id="score" style="margin-top:12px"></div>
+  </div>
+  <div class="meta" style="margin-top:16px"><span id="left"></span><span class="row"><button class="ghost" id="editBtn" data-i18n="edit">Edit cards</button><button class="ghost" id="resetBtn" data-i18n="reset">Reset cards & scores</button></span></div>
+  <button class="go" id="startBtn" style="width:100%;margin-top:16px">Start</button>
+  <p class="note" style="margin-top:10px" data-i18n="note">Swipe right = correct, swipe left = skip. Cards that have been played will not come back. The card on screen when time runs out goes back into the deck.</p>
+</section>
+
+<section id="play" hidden>
+  <div class="top">
+    <div class="clock" id="clock">2:00</div>
+    <div class="tally"><span><i data-i18n="correct">Correct</i> <b id="nOk">0</b></span><span><i data-i18n="skipped">Skipped</i> <b id="nSk">0</b></span></div>
+  </div>
+  <div class="stage">
+    <div class="card" id="card">
+      <span class="tag ok" data-i18n="correct">Correct</span><span class="tag no" data-i18n="skip">Skip</span>
+      <div class="cat" id="cCat"></div>
+      <div class="word" id="cWord"></div>
+      <div class="en" id="cEn"></div>
+      <div class="ban"><em data-i18n="taboo">Taboo words</em><div id="cBan"></div></div>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+    <div class="paused" id="pausedLayer" data-i18n="paused">Paused</div>
+  </div>
+  <div class="hint"><button class="s" id="skipBtn" data-i18n="skipBtn">← Skip</button><button class="o" id="okBtn" data-i18n="okBtn">Correct →</button></div>
+  <div class="tools"><button class="ghost" id="pauseBtn">Pause</button><button class="ghost" id="endBtn" data-i18n="end">End round</button></div>
+</section>
+
+<section id="edit" hidden>
+  <div class="top"><h1 data-i18n="edit">Edit cards</h1><button class="ghost" id="editBack" data-i18n="back">Back to game</button></div>
+  <div class="panel">
+    <div class="row"><label for="edCat"><b data-i18n="category">Category</b></label><select id="edCat"></select></div>
+    <div class="row" style="margin-top:10px"><input id="edCatName" class="txt" placeholder="New category name" data-i18n-ph="newCatPh"><button class="ghost" id="edNewCat" data-i18n="addCat">Add category</button></div>
+    <p class="note" id="edCount" style="margin-top:10px"></p>
+  </div>
+  <div id="edList" class="elist"></div>
+  <button class="ghost" id="edAdd" data-i18n="addCard">+ Add a card to this category</button>
+  <div class="savebar"><button class="go" id="edSave" data-i18n="saveBtn">Save changes</button><p class="note" id="edStatus" role="status"></p></div>
+  <button class="ghost" id="edDefault" style="align-self:flex-start" data-i18n="restore">Restore the original 112 cards</button>
+</section>
+
+<section id="recap" hidden>
+  <div><h1 id="recapTitle">Time's up!</h1><p class="sub" id="recapSub"></p></div>
+  <div class="big"><div class="o"><span data-i18n="correct">Correct</span><b id="rOk">0</b></div><div class="s"><span data-i18n="skipped">Skipped</span><b id="rSk">0</b></div></div>
+  <div class="lists">
+    <div class="panel"><h2 data-i18n="correct">Correct</h2><ul id="lOk"></ul></div>
+    <div class="panel"><h2 data-i18n="skipped">Skipped</h2><ul id="lSk"></ul></div>
+  </div>
+  <button class="go" id="againBtn" data-i18n="next">Next round</button>
+</section>
+
+</div>
+<script>
+{
+const RAW = `Taiwan=Bubble tea|milk,pearls,drink,straw;Stinky tofu|smell,fried,night market,bad;Night market|food,street,night,stalls;Taipei 101|building,tall,fireworks,New Year;Scooter|ride,motorcycle,helmet,traffic;Pineapple cake|fruit,dessert,souvenir,sweet;Beef noodles|soup,cow,bowl,meat;Typhoon|wind,rain,day off,storm;Sun Moon Lake|lake,water,Nantou,boat;Mango shaved ice|mango,ice,summer,dessert
+Countries=Vietnam|pho,Hanoi,Saigon,Southeast Asia;India|curry,Bollywood,Taj Mahal,Delhi;Switzerland|chocolate,Alps,watch,Europe;Greece|Santorini,Athens,gods,yogurt;Mexico|tacos,cactus,Spanish,sombrero;Jamaica|reggae,Bolt,Caribbean,Bob Marley;Colombia|Esteban,coffee,South America,Bogota;Peru|Machu Picchu,llama,Inca,Lima;Morocco|desert,Casablanca,Africa,Marrakech;Kenya|safari,Nairobi,Africa,lion;New Zealand|kiwi,sheep,Australia,Lord of the Rings;Fiji|island,beach,Pacific,vacation
+Animals=Penguin|bird,cold,black,white;Kangaroo|jump,Australia,pocket,baby;Giraffe|long,neck,tall,spots;Panda|black,white,bamboo,bear;Cockroach|bug,kitchen,fly,scary;Sloth|slow,lazy,tree,sleep;Monkey|banana,tree,climb,zoo;Pig|pink,pork,fat,oink;Elephant|big,trunk,ears,gray;Shark|ocean,teeth,fish,Jaws
+People=Santa Claus|Christmas,gift,beard,red;Spider-Man|spider,web,hero,Marvel;Taylor Swift|singer,song,concert,Swifties;Jay Chou|singer,Taiwan,Chinese,song;Mr. Bean|funny,British,teddy bear,silent;Elon Musk|Tesla,rich,rocket,X;Pikachu|Pokémon,yellow,electric,cute;Jensen Huang|NVIDIA,AI,leather jacket,chips;Donald Trump|president,America,White House,election;Michael Jackson|singer,dance,moonwalk,pop
+Party=Sagittarius|star sign,horoscope,December,arrow;Birthday cake|candles,party,sweet,blow;Karaoke|sing,KTV,song,microphone;Selfie|photo,phone,camera,face;Balloon|air,pop,party,float;Hangover|drink,headache,morning,alcohol;Dance floor|dance,music,DJ,club;Pajama party|sleep,night,friends,clothes;Mulled wine|wine,hot,Christmas,red;Gift exchange|present,swap,Christmas,party
+Movies=Titanic|ship,sink,Jack,Rose;Frozen|Elsa,snow,Let It Go,princess;Toy Story|Woody,toys,Buzz,Pixar;Harry Potter|magic,wizard,Hogwarts,glasses;Avengers|Marvel,heroes,Iron Man,team;Shrek|green,ogre,donkey,Fiona;The Lion King|Simba,lion,Africa,king;Jurassic Park|dinosaur,T-Rex,island,park;The Godfather|mafia,family,Italian,boss;Fast & Furious|cars,racing,speed,Vin Diesel
+Everyday Items=Toilet paper|bathroom,roll,wipe,paper;Alarm clock|wake up,morning,ring,sleep;Umbrella|rain,open,wet,carry;Toothbrush|teeth,brush,clean,toothpaste;Remote control|TV,button,channel,sofa;Chopsticks|eat,sticks,rice,two;Slippers|shoes,feet,home,wear;Phone charger|battery,cable,plug,phone;Mirror|face,look,reflection,glass;Pillow|sleep,bed,head,soft
+Just for Laughs=Fart|smell,butt,gas,noise;Hiccup|stop,sound,scared,water;Snore|sleep,loud,nose,night;Underwear|pants,wear,clothes,inside;Burp|drink,soda,mouth,sound;Belly button|stomach,hole,middle,body;Bald|hair,head,shiny,old;Tickle|laugh,touch,fingers,feet;Sneeze|nose,cold,bless you,achoo;Mosquito|bite,itchy,summer,bug
+Holidays=Christmas|Santa,December,tree,gift;Halloween|costume,candy,pumpkin,scary;Valentine's Day|love,chocolate,February,couple;Chinese New Year|red envelope,dumplings,family,fireworks;Mid-Autumn Festival|moon,mooncake,barbecue,rabbit;Dragon Boat Festival|zongzi,boat,race,June;New Year's Eve|countdown,fireworks,midnight,December;Thanksgiving|turkey,thank,November,family;Easter|eggs,bunny,spring,Jesus;Mother's Day|mom,May,flowers,thank
+Brands=Apple|iPhone,fruit,Mac,Steve Jobs;McDonald's|burger,fries,fast food,yellow;IKEA|furniture,Sweden,meatballs,store;Starbucks|coffee,green,latte,cup;Nike|shoes,Just Do It,sports,swoosh;Netflix|movies,watch,series,streaming;Disney|Mickey,princess,park,castle;Coca-Cola|soda,red,drink,Pepsi;Google|search,Internet,Chrome,YouTube;LINE|message,app,stickers,chat
+Sports=Basketball|ball,NBA,hoop,dribble;Baseball|bat,ball,pitcher,home run;Marathon|run,long,race,42;Badminton|racket,birdie,net,shuttlecock;Tennis|racket,ball,court,Wimbledon;Boxing|punch,gloves,ring,fight;Bowling|ball,pins,strike,shoes;Pickleball|paddle,ball,tennis,court;Bouldering|climb,rock,wall,gym;Snorkeling|mask,sea,swim,fish`;
+
+const RAW_ZH = `Bubble tea=珍珠奶茶|珍珠,飲料,吸管,牛奶
+Stinky tofu=臭豆腐|臭,炸,夜市,味道
+Night market=夜市|晚上,小吃,逛,攤販
+Taipei 101=台北101|大樓,高,跨年,煙火
+Scooter=機車|騎,安全帽,摩托車,停車
+Pineapple cake=鳳梨酥|鳳梨,伴手禮,甜點,禮盒
+Beef noodles=牛肉麵|牛,湯,麵條,碗
+Typhoon=颱風|風,放假,下雨,天氣
+Sun Moon Lake=日月潭|湖,南投,船,邵族
+Mango shaved ice=芒果冰|芒果,冰,夏天,甜點
+Vietnam=越南|河粉,河內,胡志明,東南亞
+India=印度|咖哩,寶萊塢,泰姬瑪哈陵,恆河
+Switzerland=瑞士|巧克力,阿爾卑斯山,手錶,歐洲
+Greece=希臘|聖托里尼,雅典,神話,優格
+Mexico=墨西哥|塔可,仙人掌,西班牙文,美國
+Jamaica=牙買加|雷鬼,波特,加勒比海,Bob Marley
+Colombia=哥倫比亞|Esteban,咖啡,南美洲,波哥大
+Peru=秘魯|馬丘比丘,羊駝,印加,南美洲
+Morocco=摩洛哥|沙漠,卡薩布蘭卡,非洲,馬拉喀什
+Kenya=肯亞|草原,奈洛比,非洲,獅子
+New Zealand=紐西蘭|奇異果,羊,澳洲,魔戒
+Fiji=斐濟|島,海灘,太平洋,度假
+Penguin=企鵝|鳥,冷,黑白,南極
+Kangaroo=袋鼠|跳,澳洲,口袋,寶寶
+Giraffe=長頸鹿|長,脖子,高,斑點
+Panda=熊貓|黑白,竹子,熊,圓仔
+Cockroach=蟑螂|蟲,廚房,飛,噁心
+Sloth=樹懶|慢,懶,樹,睡覺
+Monkey=猴子|香蕉,樹,爬,動物園
+Pig=豬|粉紅,胖,豬肉,佩佩
+Elephant=大象|大,鼻子,耳朵,灰色
+Shark=鯊魚|海,牙齒,魚,大白
+Santa Claus=聖誕老人|聖誕節,禮物,鬍子,紅色
+Spider-Man=蜘蛛人|蜘蛛,網,英雄,漫威
+Taylor Swift=泰勒絲|歌手,唱歌,演唱會,霉霉
+Jay Chou=周杰倫|歌手,台灣,周董,唱歌
+Mr. Bean=豆豆先生|搞笑,英國,泰迪熊,不說話
+Elon Musk=馬斯克|特斯拉,有錢,火箭,X
+Pikachu=皮卡丘|寶可夢,黃色,電,可愛
+Jensen Huang=黃仁勳|輝達,AI,皮衣,晶片
+Donald Trump=川普|總統,美國,白宮,選舉
+Michael Jackson=麥可傑克森|歌手,跳舞,月球漫步,流行
+Sagittarius=射手座|星座,12月,11月,箭
+Birthday cake=生日蛋糕|蠟燭,派對,吹,許願
+Karaoke=卡拉OK|唱歌,KTV,麥克風,歌
+Selfie=自拍|照片,手機,相機,臉
+Balloon=氣球|空氣,爆,派對,飄
+Hangover=宿醉|喝酒,頭痛,早上,醉
+Dance floor=舞池|跳舞,音樂,DJ,夜店
+Pajama party=睡衣派對|睡覺,晚上,朋友,衣服
+Mulled wine=熱紅酒|酒,聖誕節,冬天,肉桂
+Gift exchange=交換禮物|聖誕節,抽籤,派對,包裝
+Titanic=鐵達尼號|船,沉,Jack,Rose
+Frozen=冰雪奇緣|Elsa,雪,Let It Go,公主
+Toy Story=玩具總動員|胡迪,巴斯光年,皮克斯,玩偶
+Harry Potter=哈利波特|魔法,巫師,霍格華茲,眼鏡
+Avengers=復仇者聯盟|漫威,英雄,鋼鐵人,美國隊長
+Shrek=史瑞克|綠色,怪物,驢子,費歐娜
+The Lion King=獅子王|辛巴,非洲,迪士尼,動物
+Jurassic Park=侏羅紀公園|恐龍,暴龍,島,電影
+The Godfather=教父|黑手黨,家族,義大利,老大
+Fast & Furious=玩命關頭|車,賽車,速度,馮迪索
+Toilet paper=衛生紙|廁所,擦,捲,面紙
+Alarm clock=鬧鐘|起床,早上,響,睡覺
+Umbrella=雨傘|下雨,撐,濕,帶
+Toothbrush=牙刷|牙齒,刷,牙膏,早上
+Remote control=遙控器|電視,按鈕,轉台,沙發
+Chopsticks=筷子|吃飯,兩根,夾,碗
+Slippers=拖鞋|鞋子,腳,家裡,穿
+Phone charger=手機充電器|電量,線,插座,沒電
+Mirror=鏡子|臉,照,反射,玻璃
+Pillow=枕頭|睡覺,床,頭,軟
+Fart=放屁|臭,屁股,聲音,氣
+Hiccup=打嗝|嚇,喝水,停不下來,聲音
+Snore=打呼|睡覺,大聲,鼻子,晚上
+Underwear=內褲|褲子,穿,衣服,裡面
+Burp=打飽嗝|吃飽,汽水,嘴巴,聲音
+Belly button=肚臍|肚子,洞,中間,身體
+Bald=禿頭|頭髮,光,亮,老
+Tickle=搔癢|笑,手指,腳底,摸
+Sneeze=打噴嚏|鼻子,感冒,哈啾,過敏
+Mosquito=蚊子|叮,癢,夏天,蟲
+Christmas=聖誕節|聖誕老人,12月,聖誕樹,禮物
+Halloween=萬聖節|變裝,糖果,南瓜,鬼
+Valentine's Day=情人節|愛,巧克力,2月,情侶
+Chinese New Year=農曆新年|紅包,過年,年夜飯,鞭炮
+Mid-Autumn Festival=中秋節|月亮,月餅,烤肉,柚子
+Dragon Boat Festival=端午節|粽子,龍舟,划船,屈原
+New Year's Eve=跨年|倒數,煙火,12月,午夜
+Thanksgiving=感恩節|火雞,感謝,11月,美國
+Easter=復活節|蛋,兔子,春天,耶穌
+Mother's Day=母親節|媽媽,五月,康乃馨,感謝
+Apple=蘋果|iPhone,水果,Mac,賈伯斯
+McDonald's=麥當勞|漢堡,薯條,速食,M
+IKEA=IKEA|家具,瑞典,肉丸,賣場
+Starbucks=星巴克|咖啡,綠色,拿鐵,杯子
+Nike=Nike|鞋子,勾勾,運動,Just Do It
+Netflix=Netflix|影集,看,電影,追劇
+Disney=迪士尼|米老鼠,公主,樂園,城堡
+Coca-Cola=可口可樂|汽水,紅色,飲料,百事
+Google=Google|搜尋,網路,Chrome,YouTube
+LINE=LINE|訊息,貼圖,聊天,App
+Basketball=籃球|球,NBA,籃框,運球
+Baseball=棒球|球棒,打擊,全壘打,投手
+Marathon=馬拉松|跑步,42公里,比賽,長
+Badminton=羽毛球|球拍,羽毛,網子,殺球
+Tennis=網球|球拍,網,球場,溫布頓
+Boxing=拳擊|打,手套,擂台,出拳
+Bowling=保齡球|球,球瓶,全倒,滾
+Pickleball=匹克球|球拍,球,網球,球場
+Bouldering=抱石|攀岩,牆,岩館,爬
+Snorkeling=浮潛|面罩,海,游泳,魚`;
+const ZHMAP = {};
+RAW_ZH.split('\n').forEach(l => { const i = l.indexOf('='); const [w, b] = l.slice(i + 1).split('|'); ZHMAP[l.slice(0, i)] = { wz: w, banz: b.split(',') }; });
+const DEFAULT = [];
+RAW.split('\n').forEach(line => {
+  const [cat, rest] = line.split('=');
+  rest.split(';').forEach(s => { const [w, b] = s.split('|'); DEFAULT.push({ cat, w, ban: b.split(',') }); });
+});
+let CATS = [], CARDS = [];
+function clean(list) {
+  return (Array.isArray(list) ? list : []).map(c => ({
+    cat: String(c && c.cat || '').trim(), w: String(c && c.w || '').trim(),
+    ban: (Array.isArray(c && c.ban) ? c.ban : []).map(b => String(b).trim()).filter(Boolean),
+    wz: String(c && c.wz || '').trim(),
+    banz: (Array.isArray(c && c.banz) ? c.banz : []).map(b => String(b).trim()).filter(Boolean)
+  })).filter(c => c.cat && c.w);
+}
+function setDeck(list) {
+  CARDS = clean(list).map(c => {
+    const z = ZHMAP[c.w] || {};
+    return { ...c, wz: c.wz || z.wz || '', banz: c.banz.length ? c.banz : (z.banz || []), id: c.cat + ':' + c.w };
+  });
+  CATS = [...new Set(CARDS.map(c => c.cat))];
+}
+setDeck(DEFAULT);
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem('taboo-en-' + k)); return v ?? d; } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem('taboo-en-' + k, JSON.stringify(v)); } catch (e) {} };
+
+let sel = new Set(load('sel', CATS));
+let used = new Set(load('used', []));
+let secs = load('secs', 120);
+let team = load('team', 0);
+let scores = load('scores', [0, 0, 0]);
+const TIMES = [60, 90, 120, 180];
+const TEAMC = ['#e7a1b0', '#8fbf9a', '#e2c46e'];
+
+const I18N = {
+  title: ['Taboo', 'Taboo 不能說關鍵字'],
+  rules: ['Describe the word on the card without saying the taboo words, or the word itself. Cards come from all categories at random.', '描述卡上的字，但不能說出下面的禁語，也不能說題目本身。題目會從所有類型隨機抽出。'],
+  cats: ['Categories', '題目類型'], all: ['Select all (random mix)', '全選（全部隨機）'], none: ['Clear all', '全部取消'],
+  time: ['Time per round', '每回合時間'], team: ['Which team is playing?', '這回合是哪一組？'],
+  edit: ['Edit cards', '編輯題目'], reset: ['Reset cards & scores', '重置題目與分數'], confirm: ['Tap again to confirm', '再按一次確認'],
+  note: ['Swipe right = correct, swipe left = skip. Cards that have been played will not come back. The card on screen when time runs out goes back into the deck.', '右滑＝答對，左滑＝跳過。出過的題目不會再出現；時間到時畫面上那張會放回題庫。'],
+  correct: ['Correct', '答對'], skip: ['Skip', '跳過'], skipped: ['Skipped', '跳過'], taboo: ['Taboo words', '禁語'], paused: ['Paused', '暫停中'],
+  skipBtn: ['← Skip', '← 跳過'], okBtn: ['Correct →', '答對 →'], pause: ['Pause', '暫停'], resume: ['Resume', '繼續'], end: ['End round', '提早結束'],
+  back: ['Back to game', '回到遊戲'], category: ['Category', '類型'], newCatPh: ['New category name', '新類型名稱'], addCat: ['Add category', '新增類型'],
+  addCard: ['+ Add a card to this category', '+ 在這個類型新增題目'], saveBtn: ['Save changes', '儲存變更'],
+  restore: ['Restore the original 112 cards', '還原成原本的 112 張'], restoreConfirm: ['Tap again to restore', '再按一次確認還原'],
+  timeup: ["Time's up!", '時間到！'], out: ['Out of cards!', '題目用完了！'], ended: ['Round ended', '回合結束'], next: ['Next round', '下一回合'],
+  sec: ['sec', '秒'], custom: ['Custom', '自訂'],
+  teamN: [n => ['Pink', 'Green', 'Yellow'][n - 1], n => ['粉紅組', '綠組', '黃組'][n - 1]],
+  left: [(n, u, a) => `${n} cards left (${u} of ${a} played)`, (n, u, a) => `還有 ${n} 張題目（共 ${a} 張，已出過 ${u} 張）`],
+  noLeft: ['All cards have been played. Reset to play again.', '題目都出完了，請先重置'], pickOne: ['Pick at least one category', '請至少選一個類型'],
+  startTeam: [(n, x) => `Start: ${['Pink', 'Green', 'Yellow'][n - 1]} (${x})`, (n, x) => `${['粉紅組', '綠組', '黃組'][n - 1]}開始（${x}）`],
+  recapSub: [(n, s, a) => `${['Pink', 'Green', 'Yellow'][n - 1]} scored ${s} this round. Total: ${a}`, (n, s, a) => `${['粉紅組', '綠組', '黃組'][n - 1]}這回合得 ${s} 分，總分 ${a} 分`],
+  tabooList: ['Taboo: ', '禁語：'], noOk: ['No correct answers this round', '這回合沒有答對的題目'], noSk: ['No skipped cards', '沒有跳過的題目'],
+  word: ['Word (English)', '英文題目'], banLbl: ['English taboo words (separate with commas)', '英文禁語（用逗號分隔）'],
+  wordZh: ['Word (Chinese)', '中文題目'], banZh: ['Chinese taboo words (separate with commas)', '中文禁語（用逗號分隔）'], wordZhPh: ['e.g. 企鵝', '例如 企鵝'], banZhPh: ['e.g. 鳥, 冷', '例如 鳥, 冷'], wordPh: ['e.g. Penguin', '例如 Penguin'], banPh: ['e.g. bird, cold', '例如 bird, cold'], del: ['Delete', '刪除'],
+  edCount: [(a, b) => `${a} cards in this category · ${b} cards in total`, (a, b) => `這個類型有 ${a} 張，總共 ${b} 張`],
+  emptyCat: ['No cards in this category yet. Add one below.', '這個類型還沒有題目，請在下面新增。'],
+  unsaved: ['Unsaved changes', '有尚未儲存的變更'], saving: ['Saving…', '儲存中…'],
+  saved: ['Saved. Every device that opens this page now gets these cards.', '已儲存，任何裝置打開這個網頁都會用新的題目。'],
+  noDb: ['Saving is unavailable here. Open this page on claude.ai while signed in.', '這裡無法儲存，請登入 claude.ai 後再打開這個網頁。'],
+  needOne: ['Add at least one card before saving.', '請至少保留一張題目再儲存。'],
+  notOwner: ['Only the page owner or an Editor can save changes.', '只有網頁擁有者或編輯者可以儲存。'],
+  failed: ['Could not save right now. Please try again.', '現在無法儲存，請再試一次。'],
+  restored: ['Original cards restored. Tap Save to keep them.', '已還原原本的題目，按「儲存變更」才會生效。'],
+  refill: ['Selected categories are done. Adding cards from other categories.', '所選類型已經猜完，自動補上其他類型的題目。'],
+  tryTitle: ['Try it first: 3 practice cards', '先試玩：3 張練習題'],
+  tryNote: ['Not timed or scored. Swipe the card right for correct, left to skip.', '不計時也不計分。卡片往右滑是答對，往左滑是跳過。'],
+  tryAgain: ['Practice again', '再試玩一次'], tryCount: [(i, n) => `Practice ${i} of ${n}`, (i, n) => `練習題 ${i} / ${n}`],
+  tryDone: ['Nice! You are ready. Pick your time and team, then tap Start.', '很好！準備好了，選好時間和組別就可以開始。'],
+  fs: ['Full screen', '全螢幕'], fsExit: ['Exit full screen', '離開全螢幕'],
+  lang: ['中文', 'EN']
+};
+const CAT_ZH = { 'Taiwan': '台灣', 'Countries': '國家', 'Animals': '動物', 'People': '人物', 'Party': '派對', 'Movies': '電影', 'Everyday Items': '日常物品', 'Just for Laughs': '好笑加碼', 'Holidays': '節日', 'Brands': '品牌', 'Sports': '運動' };
+let lang = load('lang', 'en') === 'zh' ? 'zh' : 'en';
+const t = (k, ...a) => { const v = I18N[k][lang === 'zh' ? 1 : 0]; return typeof v === 'function' ? v(...a) : v; };
+const catName = c => lang === 'zh' ? (CAT_ZH[c] || c) : c;
+const wordOf = c => lang === 'zh' && c.wz ? c.wz : c.w;
+const bansOf = c => lang === 'zh' && c.banz && c.banz.length ? c.banz : c.ban;
+function showCard() {
+  if (!cur) return;
+  $('cCat').textContent = catName(cur.cat);
+  $('cWord').textContent = wordOf(cur);
+  $('cEn').textContent = lang === 'zh' && cur.wz && cur.wz !== cur.w ? cur.w : '';
+  $('cBan').innerHTML = bansOf(cur).map(b => `<div><s>${esc(b)}</s></div>`).join('');
+}
+function applyLang() {
+  document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); el.setAttribute('aria-label', el.placeholder); });
+}
+
+function poolOf() { return CARDS.filter(c => !used.has(c.id)); }
+
+function renderSetup() {
+  $('times').innerHTML = TIMES.map(t => `<button class="chip" data-t="${t}" aria-pressed="${secs === t}">${t} ${esc(I18N.sec[lang === 'zh' ? 1 : 0])}</button>`).join('') +
+    `<span class="row">${t('custom')} <input type="number" id="custom" min="10" max="600" step="5" value="${secs}" aria-label="${t('custom')}"> ${t('sec')}</span>`;
+  $('teams').innerHTML = [0, 1, 2].map(i => `<button class="chip" data-g="${i}" aria-pressed="${team === i}"><i class="dot" style="background:${TEAMC[i]}"></i>${t('teamN', i + 1)}</button>`).join('');
+  $('score').innerHTML = scores.map((s, i) => `<div><i class="dot" style="background:${TEAMC[i]}"></i>${t('teamN', i + 1)}<b>${s}</b></div>`).join('');
+  const n = poolOf().length;
+  $('left').textContent = t('left', n, used.size, CARDS.length);
+  $('startBtn').disabled = n === 0;
+  $('startBtn').textContent = n === 0 ? t('noLeft') : t('startTeam', team + 1, fmt(secs));
+}
+
+$('times').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; secs = +b.dataset.t; save('secs', secs); renderSetup(); });
+$('times').addEventListener('change', e => { if (e.target.id !== 'custom') return; const v = Math.round(+e.target.value); if (v >= 10 && v <= 600) { secs = v; save('secs', secs); } renderSetup(); });
+$('teams').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (!b) return; team = +b.dataset.g; save('team', team); renderSetup(); });
+let armed = null;
+$('resetBtn').onclick = () => {
+  const b = $('resetBtn');
+  if (armed) { clearTimeout(armed); armed = null; used = new Set(); scores = [0, 0, 0]; save('used', []); save('scores', scores); b.textContent = t('reset'); renderSetup(); return; }
+  b.textContent = t('confirm'); armed = setTimeout(() => { armed = null; b.textContent = t('reset'); }, 3000);
+};
+
+/* ---------- round ---------- */
+let refilled = false, toastT = null;
+function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 3500); }
+let cur = null, ok = [], sk = [], endAt = 0, remain = 0, tick = null, paused = false, busy = false, ac = null;
+function fmt(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function beep(f, d, v) { try { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.value = v || .25; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + d); } catch (e) {} }
+
+function show(id) { ['setup', 'play', 'recap', 'edit'].forEach(s => $(s).hidden = s !== id); document.body.classList.toggle('playing', id === 'play'); window.scrollTo(0, 0); }
+
+function next() {
+  let p = poolOf();
+  if (!p.length) {
+    p = CARDS.filter(c => !used.has(c.id));
+    if (!p.length) { finish('out'); return; }
+    if (!refilled) { refilled = true; toast(t('refill')); }
+  }
+  cur = p[Math.floor(Math.random() * p.length)];
+  used.add(cur.id); save('used', [...used]);
+  showCard();
+  const c = $('card'); c.classList.add('drag'); c.style.transform = 'translateY(30px) scale(.96)'; c.style.opacity = '0';
+  requestAnimationFrame(() => requestAnimationFrame(() => { c.classList.remove('drag'); c.style.transform = ''; c.style.opacity = '1'; setTags(0); busy = false; }));
+}
+
+function start() {
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {}
+  ok = []; sk = []; refilled = false; $('toast').classList.remove('on'); $('nOk').textContent = 0; $('nSk').textContent = 0;
+  paused = false; $('pausedLayer').classList.remove('on'); $('pauseBtn').textContent = t('pause');
+  endAt = Date.now() + secs * 1000; show('play'); next();
+  clearInterval(tick); tick = setInterval(loop, 200); loop();
+}
+let lastSec = -1;
+function loop() {
+  if (paused) return;
+  const r = (endAt - Date.now()) / 1000;
+  $('clock').textContent = fmt(r);
+  $('clock').classList.toggle('low', r <= 10);
+  const s = Math.ceil(r);
+  if (s !== lastSec && s <= 5 && s > 0) beep(880, .08, .15);
+  lastSec = s;
+  if (r <= 0) finish();
+}
+function judge(isOk) {
+  if (busy || paused || !cur) return; busy = true;
+  (isOk ? ok : sk).push(cur);
+  $('nOk').textContent = ok.length; $('nSk').textContent = sk.length;
+  beep(isOk ? 660 : 300, .09, .2);
+  const c = $('card'); setTags(isOk ? 1 : -1);
+  c.style.transform = `translateX(${isOk ? 130 : -130}vw) rotate(${isOk ? 24 : -24}deg)`;
+  setTimeout(next, 220);
+}
+function finish(why) {
+  clearInterval(tick);
+  if (cur && !why) { used.delete(cur.id); save('used', [...used]); }
+  cur = null;
+  if (!why) { beep(523, .18, .3); setTimeout(() => beep(392, .45, .3), 200); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} }
+  scores[team] += ok.length; save('scores', scores);
+  recap = { why: why || 'timeup', ok: ok.slice(), sk: sk.slice(), team, total: scores[team] };
+  renderRecap();
+  team = (team + 1) % 3; save('team', team);
+  show('recap');
+}
+let recap = null;
+function renderRecap() {
+  if (!recap) return;
+  const r = recap;
+  $('recapTitle').textContent = t(r.why);
+  $('recapSub').textContent = t('recapSub', r.team + 1, r.ok.length, r.total);
+  $('rOk').textContent = r.ok.length; $('rSk').textContent = r.sk.length;
+  const li = c => `<li>${esc(wordOf(c))}<small>${esc(catName(c.cat))} · ${esc(t('tabooList'))}${bansOf(c).map(esc).join(lang === 'zh' ? '、' : ', ')}</small></li>`;
+  const none = k => `<li class="empty" style="background:none;color:inherit">${esc(t(k))}</li>`;
+  $('lOk').innerHTML = r.ok.length ? r.ok.map(li).join('') : none('noOk');
+  $('lSk').innerHTML = r.sk.length ? r.sk.map(li).join('') : none('noSk');
+}
+
+$('startBtn').onclick = start;
+$('againBtn').onclick = () => { renderSetup(); show('setup'); };
+$('okBtn').onclick = () => judge(true);
+$('skipBtn').onclick = () => judge(false);
+$('endBtn').onclick = () => finish('ended');
+$('pauseBtn').onclick = () => {
+  paused = !paused;
+  if (paused) { remain = endAt - Date.now(); } else { endAt = Date.now() + remain; }
+  $('pausedLayer').classList.toggle('on', paused);
+  $('pauseBtn').textContent = t(paused ? 'resume' : 'pause');
+};
+document.addEventListener('keydown', e => {
+  if ($('play').hidden) return;
+  if (e.key === 'ArrowRight') judge(true);
+  else if (e.key === 'ArrowLeft') judge(false);
+  else if (e.key === ' ') { e.preventDefault(); $('pauseBtn').click(); }
+});
+
+/* ---------- swipe ---------- */
+const card = $('card');
+let x0 = null, dx = 0;
+function setTags(d) {
+  card.querySelector('.tag.ok').style.opacity = d > 0 ? Math.min(1, d) : 0;
+  card.querySelector('.tag.no').style.opacity = d < 0 ? Math.min(1, -d) : 0;
+}
+card.addEventListener('pointerdown', e => { if (busy || paused) return; x0 = e.clientX; dx = 0; card.classList.add('drag'); card.setPointerCapture(e.pointerId); });
+card.addEventListener('pointermove', e => {
+  if (x0 === null) return;
+  dx = e.clientX - x0;
+  card.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
+  setTags(dx / 110);
+});
+function release() {
+  if (x0 === null) return;
+  x0 = null; card.classList.remove('drag');
+  const lim = Math.min(110, card.offsetWidth * .22);
+  if (dx > lim) judge(true);
+  else if (dx < -lim) judge(false);
+  else { card.style.transform = ''; setTags(0); }
+}
+card.addEventListener('pointerup', release);
+card.addEventListener('pointercancel', release);
+
+/* ---------- editor (saved to the artifact's shared store) ---------- */
+let DB = null, draft = [], edCat = '', canWrite = true;
+const deckRef = () => DB.doc('deck/main');
+function openEditor() {
+  draft = CARDS.map(c => ({ cat: c.cat, w: c.w, ban: [...c.ban], wz: c.wz, banz: [...c.banz] }));
+  edCat = edCat && draft.some(c => c.cat === edCat) ? edCat : (draft[0] ? draft[0].cat : '');
+  $('edStatus').textContent = DB ? '' : t('noDb');
+  renderEditor(); show('edit');
+}
+function renderEditor() {
+  const cats = [...new Set(draft.map(c => c.cat).concat(edCat ? [edCat] : []))];
+  $('edCat').innerHTML = cats.map(c => `<option value="${esc(c)}" ${c === edCat ? 'selected' : ''}>${esc(catName(c))}</option>`).join('');
+  const rows = draft.map((c, i) => ({ c, i })).filter(r => r.c.cat === edCat);
+  $('edCount').textContent = t('edCount', rows.length, draft.length);
+  $('edList').innerHTML = rows.map(({ c, i }) => `<div class="erow" data-i="${i}">
+    <label><span>${esc(t('word'))}</span><input data-f="w" value="${esc(c.w)}" placeholder="${esc(t('wordPh'))}"></label>
+    <label><span>${esc(t('banLbl'))}</span><input data-f="ban" value="${esc(c.ban.join(', '))}" placeholder="${esc(t('banPh'))}"></label>
+    <label><span>${esc(t('wordZh'))}</span><input data-f="wz" value="${esc(c.wz || '')}" placeholder="${esc(t('wordZhPh'))}"></label>
+    <label><span>${esc(t('banZh'))}</span><input data-f="banz" value="${esc((c.banz || []).join(', '))}" placeholder="${esc(t('banZhPh'))}"></label>
+    <button class="ghost del" data-del="${i}" aria-label="${esc(t('del'))} ${esc(c.w)}">${esc(t('del'))}</button></div>`).join('') ||
+    `<p class="note">${esc(t('emptyCat'))}</p>`;
+}
+function dirty() { $('edStatus').textContent = t('unsaved'); }
+$('editBtn').onclick = openEditor;
+$('editBack').onclick = () => { renderSetup(); show('setup'); };
+$('edCat').onchange = e => { edCat = e.target.value; renderEditor(); };
+$('edList').addEventListener('input', e => {
+  const row = e.target.closest('.erow'); if (!row) return;
+  const c = draft[+row.dataset.i];
+  const f = e.target.dataset.f, split = v => v.split(/[,，、]/).map(x => x.trim()).filter(Boolean);
+  if (f === 'w') c.w = e.target.value;
+  else if (f === 'wz') c.wz = e.target.value;
+  else if (f === 'banz') c.banz = split(e.target.value);
+  else c.ban = split(e.target.value);
+  dirty();
+});
+$('edList').addEventListener('click', e => {
+  const b = e.target.closest('[data-del]'); if (!b) return;
+  draft.splice(+b.dataset.del, 1); dirty(); renderEditor();
+});
+$('edAdd').onclick = () => {
+  if (!edCat) return;
+  draft.push({ cat: edCat, w: '', ban: [], wz: '', banz: [] }); dirty(); renderEditor();
+  const ins = $('edList').querySelectorAll('input[data-f="w"]'); ins.length && ins[ins.length - 1].focus();
+};
+$('edNewCat').onclick = () => {
+  const n = $('edCatName').value.trim(); if (!n) { $('edCatName').focus(); return; }
+  edCat = n; $('edCatName').value = '';
+  if (!draft.some(c => c.cat === n)) draft.push({ cat: n, w: '', ban: [], wz: '', banz: [] });
+  dirty(); renderEditor();
+};
+let restoreArmed = null;
+$('edDefault').onclick = () => {
+  const b = $('edDefault');
+  if (!restoreArmed) { b.textContent = t('restoreConfirm'); restoreArmed = setTimeout(() => { restoreArmed = null; b.textContent = t('restore'); }, 3000); return; }
+  clearTimeout(restoreArmed); restoreArmed = null; b.textContent = t('restore');
+  draft = DEFAULT.map(c => ({ cat: c.cat, w: c.w, ban: [...c.ban], wz: (ZHMAP[c.w] || {}).wz || '', banz: [...((ZHMAP[c.w] || {}).banz || [])] }));
+  edCat = draft[0].cat; renderEditor();
+  $('edStatus').textContent = t('restored');
+};
+let saving = false;
+$('edSave').onclick = async () => {
+  if (saving) return;
+  const list = clean(draft);
+  if (!list.length) { $('edStatus').textContent = t('needOne'); return; }
+  if (!DB) { $('edStatus').textContent = t('noDb'); return; }
+  saving = true; $('edSave').disabled = true; $('edStatus').textContent = t('saving');
+  try {
+    await deckRef().set({ cards: list, updated: Date.now() });
+    setDeck(list); draft = list.map(c => ({ ...c, ban: [...c.ban], banz: [...c.banz] }));
+    $('edStatus').textContent = t('saved');
+    renderEditor();
+  } catch (err) {
+    const code = err && err.code;
+    $('edStatus').textContent = t(code === 'invalid_argument' ? 'notOwner' : 'failed');
+  }
+  saving = false; $('edSave').disabled = false;
+};
+
+/* ---------- practice (3 cards that are not in the deck) ---------- */
+const PRACTICE = [
+  { w: 'Snowman', ban: ['snow', 'winter', 'cold', 'carrot'], wz: '雪人', banz: ['雪', '冬天', '冷', '紅蘿蔔'] },
+  { w: 'Pizza', ban: ['cheese', 'Italy', 'slice', 'pepperoni'], wz: '披薩', banz: ['起司', '義大利', '切片', '外送'] },
+  { w: 'Rainbow', ban: ['colors', 'rain', 'sky', 'seven'], wz: '彩虹', banz: ['顏色', '下雨', '天空', '七'] }
+];
+let pIdx = 0, pBusy = false;
+function renderPractice() {
+  const el = $('pCard'), done = pIdx >= PRACTICE.length;
+  $('pBtns').hidden = done; $('pAgain').hidden = !done;
+  el.style.transform = ''; el.style.opacity = '1';
+  if (done) { el.innerHTML = `<div class="pdone">${esc(t('tryDone'))}</div>`; return; }
+  const c = PRACTICE[pIdx];
+  el.innerHTML = `<div class="pc">${esc(t('tryCount', pIdx + 1, PRACTICE.length))}</div>
+    <div class="pw">${esc(wordOf(c))}</div><div class="pe">${lang === 'zh' ? esc(c.w) : ''}</div>
+    <div class="pb">${bansOf(c).map(b => `<s>${esc(b)}</s>`).join('')}</div>`;
+}
+function pJudge(isOk) {
+  if (pBusy || pIdx >= PRACTICE.length) return; pBusy = true;
+  beepInit(); beep(isOk ? 660 : 300, .09, .2);
+  const el = $('pCard'); el.classList.remove('drag');
+  el.style.transform = `translateX(${isOk ? 120 : -120}%) rotate(${isOk ? 14 : -14}deg)`; el.style.opacity = '0';
+  setTimeout(() => { pIdx++; el.classList.add('drag'); renderPractice(); requestAnimationFrame(() => { el.classList.remove('drag'); pBusy = false; }); }, 200);
+}
+function beepInit() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {} }
+$('pOk').onclick = () => pJudge(true);
+$('pSkip').onclick = () => pJudge(false);
+$('pAgain').onclick = () => { pIdx = 0; renderPractice(); };
+{
+  const el = $('pCard'); let px = null, pdx = 0;
+  el.addEventListener('pointerdown', e => { if (pBusy || pIdx >= PRACTICE.length) return; px = e.clientX; pdx = 0; el.classList.add('drag'); el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointermove', e => { if (px === null) return; pdx = e.clientX - px; el.style.transform = `translateX(${pdx}px) rotate(${pdx / 20}deg)`; });
+  const up = () => { if (px === null) return; px = null; const lim = Math.min(90, el.offsetWidth * .2);
+    if (pdx > lim) pJudge(true); else if (pdx < -lim) pJudge(false); else { el.classList.remove('drag'); el.style.transform = ''; } };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+
+/* ---------- full screen ---------- */
+const root = document.documentElement;
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+const canFs = !!(root.requestFullscreen || root.webkitRequestFullscreen) && (document.fullscreenEnabled || document.webkitFullscreenEnabled);
+if (!canFs) $('fsBtn').hidden = true;
+function fsLabel() { $('fsBtn').textContent = t(fsEl() ? 'fsExit' : 'fs'); }
+$('fsBtn').onclick = async () => {
+  try {
+    if (fsEl()) { await (document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen()); }
+    else { await (root.requestFullscreen ? root.requestFullscreen() : root.webkitRequestFullscreen()); }
+  } catch (e) { $('fsBtn').hidden = true; }
+};
+document.addEventListener('fullscreenchange', fsLabel);
+document.addEventListener('webkitfullscreenchange', fsLabel);
+
+$('langBtn').onclick = () => {
+  lang = lang === 'zh' ? 'en' : 'zh'; save('lang', lang);
+  applyLang(); fsLabel(); renderSetup(); renderPractice();
+  if (!$('edit').hidden) renderEditor();
+  if (!$('recap').hidden) renderRecap();
+  showCard();
+  $('pauseBtn').textContent = t(paused ? 'resume' : 'pause');
+};
+applyLang();
+renderSetup();
+renderPractice();
+
+(async () => {
+  try {
+    const u = await claude.use('user');
+    if (u) { const ok = await u.canEdit(); if (ok === false) $('editBtn').hidden = true; }
+  } catch (e) {}
+  try { DB = await claude.use('db'); } catch (e) { DB = null; }
+  if (!DB) return;
+  try {
+    deckRef().onSnapshot(snap => {
+      if (!snap.exists) return;
+      const d = snap.data();
+      if (d && Array.isArray(d.cards) && d.cards.length && !saving) {
+        setDeck(d.cards);
+        if (!$('setup').hidden) renderSetup();
+      }
+    }, () => {});
+  } catch (e) {}
+})();
+}
+</script>
+</body>
+</html>
